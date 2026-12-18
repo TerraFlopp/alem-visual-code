@@ -1,0 +1,5 @@
+ALTER TYPE public.video_platform ADD VALUE IF NOT EXISTS 'Upload';
+CREATE POLICY "Admins upload portfolio videos" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'portfolio-videos' AND public.has_role(auth.uid(), 'admin'::public.app_role));
+CREATE POLICY "Admins read portfolio videos" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'portfolio-videos' AND public.has_role(auth.uid(), 'admin'::public.app_role));
+CREATE POLICY "Admins delete portfolio videos" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'portfolio-videos' AND public.has_role(auth.uid(), 'admin'::public.app_role));
+CREATE POLICY "Visitors read published portfolio videos" ON storage.objects FOR SELECT TO anon, authenticated USING (bucket_id = 'portfolio-videos' AND EXISTS (SELECT 1 FROM public.videos v WHERE v.category = 'creative' AND v.platform::text = 'Upload' AND split_part(v.embed_url, '/storage/v1/object/public/portfolio-videos/', 2) = storage.objects.name));

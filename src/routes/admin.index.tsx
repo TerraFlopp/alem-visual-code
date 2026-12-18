@@ -20,6 +20,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Plus, Trash2, LogOut, Save } from "lucide-react";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { getTikTokId, getVideoEmbedUrl } from "@/lib/video-embed";
+import { VideoUploader } from "@/components/admin/VideoUploader";
+import { getUploadedVideoPath } from "@/lib/video-upload";
 
 export const Route = createFileRoute("/admin/")({
   component: AdminPanel,
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/admin/")({
 type VideoRow = {
   id: string;
   title: string;
-  platform: "YouTube" | "Instagram" | "TikTok";
+  platform: "YouTube" | "Instagram" | "TikTok" | "Upload";
   embed_url: string;
   category: "serious" | "creative";
   display_order: number;
@@ -58,12 +60,15 @@ type TestimonialRow = {
 
 const videoSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  platform: z.enum(["YouTube", "Instagram", "TikTok"]),
+  platform: z.enum(["YouTube", "Instagram", "TikTok", "Upload"]),
   embed_url: z.string().trim().url().max(500),
   category: z.enum(["serious", "creative"]),
   display_order: z.number().int().min(0).max(9999),
 }).refine((video) => video.platform !== "TikTok" || getTikTokId(video.embed_url) !== null, {
   message: "Colle le lien complet TikTok : https://www.tiktok.com/@compte/video/… (ouvre les liens courts dans ton navigateur d’abord).",
+  path: ["embed_url"],
+}).refine((video) => video.platform !== "Upload" || getUploadedVideoPath(video.embed_url) !== null, {
+  message: "Utilise le bouton « Importer une vidéo » pour envoyer un fichier.",
   path: ["embed_url"],
 }).transform((video) => ({
   ...video,
@@ -265,15 +270,16 @@ function VideosManager() {
     });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Champs invalides");
-      return;
+      return false;
     }
-    const { error } = await supabase.from("videos").update(parsed.data).eq("id", row.id);
-    if (error) toast.error(error.message);
+    const { error } = await supabase.from("videos").update(parsed.data).eq("id", row.id).select("id").single();
+    if (error) { toast.error(error.message); return false; }
     else {
       toast.success("Vidéo enregistrée");
       qc.invalidateQueries({ queryKey: ["videos"] });
       refetch();
     }
+    return true;
   }
 
   async function remove(id: string) {
@@ -292,7 +298,7 @@ function VideosManager() {
       title: "Nouvelle vidéo",
       platform: "YouTube",
       embed_url: "https://www.youtube.com/embed/dQw4w9WgXcQ",
-      category: "serious",
+      category: "creative",
       display_order: data.length,
     });
     if (error) toast.error(error.message);
@@ -325,13 +331,21 @@ function VideoEditor({
   onDelete,
 }: {
   row: VideoRow;
-  onSave: (r: VideoRow) => void;
+  onSave: (r: VideoRow) => Promise<boolean>;
   onDelete: (id: string) => void;
 }) {
   const [local, setLocal] = useState(row);
+  const [uploading, setUploading] = useState(false);
   useEffect(() => setLocal(row), [row]);
   return (
     <Card>
+      <fieldset disabled={uploading} className="min-w-0 space-y-3">
+      <VideoUploader videoId={row.id} onBusyChange={setUploading} onUploaded={async (url) => {
+        const updated: VideoRow = { ...local, embed_url: url, platform: "Upload", category: "creative" };
+        const saved = await onSave(updated);
+        if (saved) setLocal(updated);
+        return saved;
+      }} />
       <div className="grid md:grid-cols-2 gap-3">
         <div>
           <Label className="text-white/70 text-xs">Titre</Label>
@@ -365,6 +379,7 @@ function VideoEditor({
               <SelectItem value="YouTube">YouTube</SelectItem>
               <SelectItem value="Instagram">Instagram</SelectItem>
               <SelectItem value="TikTok">TikTok</SelectItem>
+              <SelectItem value="Upload">Fichier vidéo</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -402,6 +417,7 @@ function VideoEditor({
           <Save className="h-4 w-4 mr-1" /> Enregistrer
         </Button>
       </div>
+      </fieldset>
     </Card>
   );
 }

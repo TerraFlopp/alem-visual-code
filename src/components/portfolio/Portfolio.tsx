@@ -3,12 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionHeader } from "./Skills";
 import { getTikTokId, getVideoEmbedUrl } from "@/lib/video-embed";
+import { VIDEO_BUCKET, getUploadedVideoPath } from "@/lib/video-upload";
+import { useEffect, useState } from "react";
 
 type VideoEmbed = {
   id: string;
   title: string;
-  platform: "YouTube" | "Instagram" | "TikTok";
+  platform: "YouTube" | "Instagram" | "TikTok" | "Upload";
   embedUrl: string;
+  playbackUrl: string | null;
 };
 
 async function fetchVideos() {
@@ -17,14 +20,18 @@ async function fetchVideos() {
     .select("id, title, platform, embed_url, category, display_order")
     .order("display_order", { ascending: true });
   if (error) throw error;
-  const map = (rows: typeof data) =>
-    (rows ?? []).map((r) => ({
-      id: r.id,
-      title: r.title,
-      platform: r.platform as VideoEmbed["platform"],
-      embedUrl: r.embed_url,
-    }));
-  return map((data ?? []).filter((d) => d.category === "creative"));
+  return Promise.all((data ?? []).filter((d) => d.category === "creative").map(async (r) => {
+    let playbackUrl: string | null = null;
+    if (r.platform === "Upload") {
+      const path = getUploadedVideoPath(r.embed_url);
+      if (path) {
+        const { data: signed, error: signingError } = await supabase.storage.from(VIDEO_BUCKET).createSignedUrl(path, 3600);
+        if (signingError) console.error("Video playback URL failed", signingError);
+        playbackUrl = signed?.signedUrl ?? null;
+      }
+    }
+    return { id: r.id, title: r.title, platform: r.platform, embedUrl: r.embed_url, playbackUrl };
+  }));
 }
 
 function VideoCard({
@@ -36,6 +43,8 @@ function VideoCard({
 }) {
   const tikTokId = getTikTokId(video.embedUrl);
   const invalidTikTok = video.platform === "TikTok" && !tikTokId;
+  const [mediaError, setMediaError] = useState(false);
+  useEffect(() => setMediaError(false), [video.playbackUrl]);
   return (
     <motion.figure
       initial={{ opacity: 0, y: 24 }}
@@ -48,7 +57,15 @@ function VideoCard({
         className="relative w-full overflow-hidden bg-black"
         style={{ aspectRatio: ratio }}
       >
-        {invalidTikTok ? (
+        {video.platform === "Upload" ? (
+          video.playbackUrl && !mediaError ? <video
+            src={video.playbackUrl} title={video.title} aria-label={video.title}
+            controls playsInline preload="none" onError={() => setMediaError(true)}
+            className="absolute inset-0 h-full w-full object-contain"
+          /> : <p role="status" className="flex h-full items-center justify-center p-4 text-center text-sm text-white/60">
+            La vidéo est indisponible. Recharge la page pour réessayer.
+          </p>
+        ) : invalidTikTok ? (
           <div className="flex h-full items-center justify-center p-4 text-center text-sm text-white/60">
             Le lien TikTok doit être remplacé par le lien complet de la vidéo.
           </div>
@@ -66,7 +83,7 @@ function VideoCard({
           {video.title}
         </span>
         <span className="shrink-0 rounded-full border border-violet px-2 py-0.5 text-[10px] uppercase tracking-wider text-violet">
-          {tikTokId ? "TikTok" : video.platform}
+          {video.platform === "Upload" ? "Vidéo" : tikTokId ? "TikTok" : video.platform}
         </span>
       </figcaption>
       {tikTokId && (
@@ -84,7 +101,7 @@ function VideoCard({
 }
 
 export function Portfolio() {
-  const { data } = useQuery({ queryKey: ["videos"], queryFn: fetchVideos });
+  const { data } = useQuery({ queryKey: ["videos"], queryFn: fetchVideos, refetchInterval: 50 * 60 * 1000 });
   const videos = data ?? [];
   return (
     <section id="portfolio" className="relative section px-4 sm:px-6 md:px-12 lg:px-20">

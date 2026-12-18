@@ -193,7 +193,7 @@ export type Database = {
       trust_entity_type: "agence" | "client" | "entreprise"
       trust_kind: "logo" | "creator"
       video_category: "serious" | "creative"
-      video_platform: "YouTube" | "Instagram" | "TikTok"
+      video_platform: "YouTube" | "Instagram" | "TikTok" | "Upload"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -325,7 +325,7 @@ export const Constants = {
       trust_entity_type: ["agence", "client", "entreprise"],
       trust_kind: ["logo", "creator"],
       video_category: ["serious", "creative"],
-      video_platform: ["YouTube", "Instagram", "TikTok"],
+      video_platform: ["YouTube", "Instagram", "TikTok", "Upload"],
     },
   },
 } as const
