@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SectionHeader } from "./Skills";
+import { getTikTokId, getVideoEmbedUrl } from "@/lib/video-embed";
 
 type VideoEmbed = {
   id: string;
@@ -33,6 +34,8 @@ function VideoCard({
   video: VideoEmbed;
   ratio: "16/9" | "9/16";
 }) {
+  const tikTokId = getTikTokId(video.embedUrl);
+  const invalidTikTok = video.platform === "TikTok" && !tikTokId;
   return (
     <motion.figure
       initial={{ opacity: 0, y: 24 }}
@@ -45,23 +48,37 @@ function VideoCard({
         className="relative w-full overflow-hidden bg-black"
         style={{ aspectRatio: ratio }}
       >
-        <iframe
-          src={video.embedUrl}
+        {invalidTikTok ? (
+          <div className="flex h-full items-center justify-center p-4 text-center text-sm text-white/60">
+            Le lien TikTok doit être remplacé par le lien complet de la vidéo.
+          </div>
+        ) : <iframe
+          src={getVideoEmbedUrl(video.embedUrl)}
           title={video.title}
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
           className="absolute inset-0 h-full w-full"
-        />
+        />}
       </div>
       <figcaption className="flex items-center justify-between gap-3 px-4 py-3">
         <span className="text-sm font-medium text-white truncate">
           {video.title}
         </span>
         <span className="shrink-0 rounded-full border border-violet px-2 py-0.5 text-[10px] uppercase tracking-wider text-violet">
-          {video.platform}
+          {tikTokId ? "TikTok" : video.platform}
         </span>
       </figcaption>
+      {tikTokId && (
+        <a
+          href={`https://www.tiktok.com/@_/video/${tikTokId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block px-4 pb-3 text-xs text-violet underline underline-offset-4"
+        >
+          Voir sur TikTok
+        </a>
+      )}
     </motion.figure>
   );
 }

@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Plus, Trash2, LogOut, Save } from "lucide-react";
 import { ImageUploader } from "@/components/admin/ImageUploader";
+import { getTikTokId, getVideoEmbedUrl } from "@/lib/video-embed";
 
 export const Route = createFileRoute("/admin/")({
   component: AdminPanel,
@@ -61,7 +62,14 @@ const videoSchema = z.object({
   embed_url: z.string().trim().url().max(500),
   category: z.enum(["serious", "creative"]),
   display_order: z.number().int().min(0).max(9999),
-});
+}).refine((video) => video.platform !== "TikTok" || getTikTokId(video.embed_url) !== null, {
+  message: "Colle le lien complet TikTok : https://www.tiktok.com/@compte/video/… (ouvre les liens courts dans ton navigateur d’abord).",
+  path: ["embed_url"],
+}).transform((video) => ({
+  ...video,
+  platform: getTikTokId(video.embed_url) ? "TikTok" as const : video.platform,
+  embed_url: getVideoEmbedUrl(video.embed_url),
+}));
 
 const trustSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -334,12 +342,15 @@ function VideoEditor({
           />
         </div>
         <div>
-          <Label className="text-white/70 text-xs">URL embed</Label>
+          <Label htmlFor={`video-url-${row.id}`} className="text-white/70 text-xs">Lien vidéo / URL embed</Label>
           <Input
+            id={`video-url-${row.id}`}
             value={local.embed_url}
-            onChange={(e) => setLocal({ ...local, embed_url: e.target.value })}
+            onChange={(e) => setLocal({ ...local, embed_url: e.target.value, platform: getTikTokId(e.target.value) ? "TikTok" : local.platform })}
+            placeholder="https://www.tiktok.com/@compte/video/…"
             className="bg-black/40 border-white/15 text-white"
           />
+          <p className="mt-1 text-xs text-white/50">TikTok : colle le lien complet de la vidéo. Pour un lien vm.tiktok.com ou vt.tiktok.com, ouvre-le d’abord et copie l’adresse finale. Choisis « Divertissement & Créa » pour l’afficher dans le portfolio.</p>
         </div>
         <div>
           <Label className="text-white/70 text-xs">Plateforme</Label>
